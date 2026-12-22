@@ -1,0 +1,215 @@
+@import "tailwindcss";
+
+/* SplitTable design tokens. The reasoning behind them is in BRAND.md.
+   Tailwind's default palette is removed on purpose, so only brand colours exist. */
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+
+  /* The room: ink, the table, the cloth and the paper */
+  --color-ink: #3a0a20;
+  --color-muted: #7b3f57;
+  --color-table: #5e1132;
+  --color-table-deep: #450a23;
+  --color-on-table: #ffc6d0;
+  --color-on-table-soft: #e9a9b8;
+  --color-rose: #ffc6d0;
+  --color-blush: #fff2f3;
+  --color-cloth: #dd2f63;
+  --color-line: #ebc3cb;
+  --color-control: #a8667c;
+
+  /* People. Colour belongs to a person, never to decoration. Always pair with ink text. */
+  --color-seat-1: #ff8b3d;
+  --color-seat-2: #7db4ff;
+  --color-seat-3: #4fd19a;
+  --color-seat-4: #ffd24a;
+  --color-seat-5: #c3a1ff;
+  --color-seat-6: #b9db55;
+
+  /* Feedback */
+  --color-ok: #0b6447;
+  --color-ok-soft: #d5f5e6;
+  --color-bad: #a81d1d;
+  --color-bad-soft: #ffe0dc;
+
+  --font-display: var(--font-gabarito), ui-rounded, system-ui, sans-serif;
+  --font-sans: var(--font-onest), system-ui, sans-serif;
+
+  --text-hero: clamp(3rem, 1.6rem + 5.6vw, 6rem);
+  --text-hero--line-height: 0.94;
+  --text-hero--letter-spacing: -0.03em;
+  --text-title: clamp(2.125rem, 1.45rem + 2.8vw, 3.75rem);
+  --text-title--line-height: 1;
+  --text-title--letter-spacing: -0.022em;
+  --text-heading: clamp(1.5rem, 1.35rem + 0.6vw, 1.875rem);
+  --text-heading--line-height: 1.12;
+  --text-heading--letter-spacing: -0.012em;
+  --text-lead: clamp(1.125rem, 1.05rem + 0.35vw, 1.3125rem);
+  --text-lead--line-height: 1.5;
+
+  --radius-field: 0.875rem;
+  --radius-card: 1.75rem;
+  --radius-sheet: 2.5rem;
+
+  /* Only something lifted off the table casts a shadow. */
+  --shadow-lifted: 0 1.25rem 2.5rem -1rem rgb(58 10 32 / 0.35);
+
+  --ease-slide: cubic-bezier(0.22, 0.9, 0.24, 1);
+  --animate-slide-up: slide-up 1100ms var(--ease-slide) 350ms both;
+  --animate-slide-down: slide-down 1100ms var(--ease-slide) 350ms both;
+  --animate-sit: sit 600ms var(--ease-slide) both;
+  --animate-tick: tick 300ms var(--ease-slide) both;
+
+  @keyframes slide-up {
+    from { transform: translateY(var(--slide, 44px)); }
+  }
+  @keyframes slide-down {
+    from { transform: translateY(calc(var(--slide, 44px) * -1)); }
+  }
+  @keyframes tick {
+    from { opacity: 0; }
+  }
+  @keyframes sit {
+    from { opacity: 0; transform: translate(var(--from-x, 0), var(--from-y, 0)); }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-blush);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    text-wrap: balance;
+  }
+  p { text-wrap: pretty; }
+  button, summary, label { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible {
+    outline: 3px solid var(--focus, var(--color-table));
+    outline-offset: 3px;
+  }
+  ::selection { background: var(--color-table); color: var(--color-white); }
+}
+
+/* Gingham means "private". Use it only to cover something a viewer may not read. */
+@utility gingham {
+  --check: 12px;
+  background-color: var(--color-white);
+  background-image:
+    linear-gradient(90deg, rgb(221 47 99 / 0.5) 50%, transparent 50%),
+    linear-gradient(rgb(221 47 99 / 0.5) 50%, transparent 50%);
+  background-size: calc(var(--check) * 2) calc(var(--check) * 2);
+}
+
+/* Dark surface: flips the focus ring so it stays visible. */
+@utility on-dark {
+  --focus: var(--color-rose);
+}
+
+@utility wrap {
+  width: 100%;
+  max-width: 76rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 4vw, 3rem);
+}
+
+/* Motion scenes. `Scenes` marks each [data-scene] "wait", then "play" when it scrolls into view.
+   Outside a marked scene these classes do nothing, so content is visible by default.
+   --play is inherited, so an element follows its nearest scene.
+   --at delays one element inside its scene; --order staggers scenes that arrive together. */
+[data-motion] { --play: paused; }
+[data-motion="play"] { --play: running; }
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  :is([data-motion], [data-motion] *):is(.in-apart, .in-up, .in-down, .in-seat, .in-bubble, .in-check, .in-tick, .in-cloth, .in-line, .in-bar) {
+    animation: var(--in) var(--for, 700ms) var(--ease-slide) calc(var(--order, 0) * 90ms + var(--at, 0ms)) backwards;
+    animation-play-state: var(--play);
+  }
+  .in-apart { --in: in-shift; --for: 1100ms; --order: 0 !important; }
+  .in-up { --in: in-shift; --for: 1100ms; --from: 7px; }
+  .in-down { --in: in-shift; --for: 1100ms; --from: -7px; }
+  .in-seat { --in: in-seat; }
+  .in-bubble { --in: in-bubble; --for: 500ms; transform-origin: 0 0; }
+  .in-check { --in: in-check; --for: 450ms; }
+  .in-tick { --in: in-tick; --for: 300ms; }
+  .in-cloth { --in: in-cloth; --for: 900ms; }
+  .in-line { --in: in-line; }
+  .in-bar { --in: in-bar; --for: 1000ms; }
+
+  .entrance-cut { animation: in-shift 550ms var(--ease-slide) 120ms backwards; }
+  .entrance-left { animation: entrance 800ms var(--ease-slide) 560ms backwards; }
+  .entrance-right { animation: entrance 800ms var(--ease-slide) 560ms backwards; }
+  /* The hero waits for the room to open. */
+  .entrance ~ main { --arrive: 450ms; }
+
+  .spin-half { animation: spin-half 1800ms var(--ease-slide) infinite; }
+  .spin-point { animation: spin-point 1800ms linear infinite; }
+}
+
+/* Resting state is out of the way, so the entrance can never get stuck over the page. */
+.entrance-left { visibility: hidden; transform: translateY(-101%); }
+.entrance-right { visibility: hidden; transform: translateY(101%); }
+
+@keyframes in-shift { from { transform: translateY(var(--from, 24px)); } }
+@keyframes in-seat { from { opacity: 0; transform: translateX(-20px) scale(0.6); } }
+@keyframes in-bubble { from { opacity: 0; transform: translateY(16px) scale(0.94); } }
+@keyframes in-check {
+  from { opacity: 0; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  15% { opacity: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+@keyframes in-tick { from { opacity: 0; } }
+@keyframes in-cloth { from { transform: translateY(-135%) rotate(-6deg); } }
+@keyframes in-line { from { transform: scale(var(--sx, 1), var(--sy, 1)); } }
+@keyframes in-bar { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes entrance { from { visibility: visible; transform: none; } }
+@keyframes spin-half {
+  0%, 100% { transform: none; }
+  45%, 55% { transform: translateY(var(--from)); }
+}
+@keyframes spin-point {
+  0% { opacity: 1; }
+  70%, 100% { opacity: 0.2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* The live demo guide, in the brand's clothes. */
+.driver-popover.driver-popover {
+  border-radius: 28px;
+  background: var(--color-white);
+  color: var(--color-ink);
+  padding: 20px;
+}
+.driver-popover.driver-popover * {
+  font-family: inherit;
+}
+.driver-popover.driver-popover .driver-popover-title {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+.driver-popover.driver-popover .driver-popover-description {
+  font-size: 1rem;
+}
