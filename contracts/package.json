@@ -1,0 +1,23 @@
+{
+  "name": "splittable-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compile": "hardhat build && node scripts/export.mjs",
+    "test": "hardhat test",
+    "chain": "hardhat node",
+    "setup:testnet": "node scripts/setup-testnet.mjs"
+  },
+  "devDependencies": {
+    "@fhevm/hardhat-plugin-v3": "^0.14.2",
+    "@fhevm/sdk": "^0.14.9",
+    "@fhevm/solidity": "^0.14.9",
+    "@nomicfoundation/hardhat-toolbox-viem": "^5.0.7",
+    "@types/node": "^22.20.8",
+    "encrypted-types": "^0.0.4",
+    "hardhat": "^3.25.0",
+    "typescript": "~5.9",
+    "viem": "^2.55.19"
+  }
+}
