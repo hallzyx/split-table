@@ -4,7 +4,7 @@
  */
 import "server-only";
 import {
-  concat, createPublicClient, createWalletClient, getAddress, http, isAddress, keccak256, parseEther, stringToHex,
+  concat, createPublicClient, createWalletClient, getAddress, http, isAddress, keccak256, numberToHex, parseEther, parseGwei, stringToHex,
   type Abi, type Address, type Hex,
 } from "viem";
 import { mnemonicToAccount, privateKeyToAccount } from "viem/accounts";
@@ -50,19 +50,30 @@ async function confirm(hash: Hex) {
   return receipt;
 }
 
+/**
+ * The public RPC sometimes suggests a fee of zero. A transaction sent at zero is never mined and blocks every later
+ * one from that account, so never go below the network's usual price.
+ */
+async function gasPrice() {
+  const suggested = await publicClient.getGasPrice();
+  const floor = isLive ? parseGwei("0.1") : 0n;
+  return suggested > floor ? suggested : floor;
+}
+
 /** Keeps a wallet able to pay for its own steps. */
 async function topUp(address: Address) {
   const { organizer } = accounts();
-  const need = (await publicClient.getGasPrice()) * 5_000_000n;
+  const price = await gasPrice();
+  const need = price * 5_000_000n;
   const floor = isLive ? parseEther("0.001") : parseEther("1");
   const target = need > floor ? need : floor;
   if ((await publicClient.getBalance({ address })) >= target) return;
-  await confirm(await wallet(organizer).sendTransaction({ to: address, value: target * 2n }));
+  await confirm(await wallet(organizer).sendTransaction({ to: address, value: target * 2n, gasPrice: price }));
 }
 
 async function send(account: Account, address: Address, abi: Abi, functionName: string, args: unknown[] = []) {
   const { request } = await publicClient.simulateContract({ account, address, abi, functionName, args });
-  const hash = await wallet(account).writeContract(request);
+  const hash = await wallet(account).writeContract({ ...request, gasPrice: await gasPrice() } as Parameters<ReturnType<typeof wallet>["writeContract"]>[0]);
   await confirm(hash);
   return hash;
 }
@@ -70,7 +81,7 @@ async function send(account: Account, address: Address, abi: Abi, functionName: 
 async function deploy(name: keyof typeof contracts, args: unknown[]) {
   const { organizer } = accounts();
   const { abi, bytecode } = contracts[name];
-  const hash = await wallet(organizer).deployContract({ abi: abi as Abi, bytecode: bytecode as Hex, args });
+  const hash = await wallet(organizer).deployContract({ abi: abi as Abi, bytecode: bytecode as Hex, args, gasPrice: await gasPrice() });
   const receipt = await confirm(hash);
   return { address: getAddress(receipt.contractAddress!), hash };
 }
@@ -165,8 +176,29 @@ const tokenOf = async (table: Address) =>
 export async function finishConvert(table: Address, requestId: Hex) {
   const token = await tokenOf(table);
   const { value, proof } = await readPublic(publicClient, requestId);
-  const hash = await inTurn(() => send(accounts().organizer, token, wrapperAbi, "finalizeUnwrap", [requestId, value, proof]));
+  const hash = await inTurn(() =>
+    send(accounts().organizer, token, wrapperAbi, "finalizeUnwrap", [requestId, value, proof]).catch(async (error) => {
+      const done = await finishedBy(token, requestId);
+      if (done) return done;
+      throw error;
+    }),
+  );
   return { hash, amount: String(value) };
+}
+
+/**
+ * Anyone may finish a conversion, and on the public network someone else sometimes does it first. Returns their
+ * transaction, or nothing if the request is still open.
+ */
+async function finishedBy(token: Address, requestId: Hex) {
+  const requester = await publicClient.readContract({ address: token, abi: wrapperAbi, functionName: "unwrapRequester", args: [requestId] });
+  if (BigInt(requester) !== 0n) return;
+  const fromBlock = numberToHex((await publicClient.getBlockNumber()) - 500n);
+  const logs = await publicClient.request({
+    method: "eth_getLogs",
+    params: [{ address: token, fromBlock, topics: [null, null, requestId] }],
+  });
+  return logs.at(-1)?.transactionHash ?? undefined;
 }
 
 /** An example member turns their share into ordinary USDC. */
