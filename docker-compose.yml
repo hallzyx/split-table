@@ -1,0 +1,14 @@
+# One service. No host ports: the reverse proxy (Traefik) reaches port 3000 over the Docker network.
+services:
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_NETWORK: ${NEXT_PUBLIC_NETWORK:-testnet}
+        NEXT_PUBLIC_RPC_URL: ${NEXT_PUBLIC_RPC_URL:-https://bsc-testnet-rpc.publicnode.com}
+    environment:
+      # Secret. Set it on the server; never commit it.
+      APP_PRIVATE_KEY: ${APP_PRIVATE_KEY:?set APP_PRIVATE_KEY}
+    expose:
+      - "3000"
+    restart: unless-stopped

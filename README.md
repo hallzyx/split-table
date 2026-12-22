@@ -57,3 +57,16 @@ server holds the keys of the example accounts, so it can read their data, and th
 ## Not built yet
 
 "Cash out to my currency" is a concept preview: no provider exists, the rates are examples and nothing is sent.
+
+## Deploy with Docker
+
+`docker-compose.yml` builds the web app and exposes port 3000 to the reverse proxy, with no host port. Set
+`APP_PRIVATE_KEY` (a funded BNB testnet key) in the server's environment or in a `.env` file next to the compose
+file, then:
+
+```bash
+docker compose up -d --build
+```
+
+Point your proxy's domain at the `web` service, port 3000. Serve it over HTTPS and keep a single replica: the
+transaction queue and the hourly limit live in memory.
