@@ -2,97 +2,91 @@
 
 import { useState } from "react";
 import { Seat } from "@/components/brand/seat";
-import { dollars } from "@/components/app/parts";
-import { short, txUrl } from "@/lib/chain/config";
 import type { Table } from "@/lib/chain/read";
 import { cx } from "@/lib/cx";
-import { chat, people } from "./content";
+import type { Chat, Who } from "./chat-store";
+import { people } from "./content";
+import { PublicView, type Entry } from "./public-view";
+import { TeamChat, TypingDots, useChatState } from "./team-chat";
 
-export type Entry = { text: string; hash: string };
+type Tab = "chat" | "public";
+const tabs: [Tab, string][] = [["chat", "Team chat"], ["public", "Public view"]];
 
 /** The two things around the task: what the team says, and what a stranger can see. */
-export function SidePanel({ progress, table, log }: { progress: number; table?: Table; log: Entry[] }) {
-  const [tab, setTab] = useState<"chat" | "public">("chat");
-  const tabs = [
-    ["chat", "Team chat"],
-    ["public", "What the public sees"],
-  ] as const;
-  return (
-    <aside className="self-start rounded-card bg-white p-5 lg:sticky lg:top-4">
-      <div role="tablist" aria-label="Around the table" className="flex gap-2">
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={cx("min-h-11 flex-1 rounded-full px-3 font-display font-bold", tab === id ? "bg-table text-white" : "inset-ring-2 inset-ring-line")}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+export function SidePanel({ chat, me, pick, table, log, converted }: {
+  chat: Chat;
+  me: Who;
+  pick: number;
+  table?: Table;
+  log: Entry[];
+  converted: (string | undefined)[];
+}) {
+  const [tab, setTab] = useState<Tab>("chat");
+  // How much of each side the visitor has already seen.
+  const [seen, setSeen] = useState({ chat: 0, public: 0 });
+  const { messages } = useChatState(chat);
+  const now = { chat: messages.filter((m) => m.kind === "say").length, public: log.length };
+  const open = (id: Tab) => {
+    setSeen({ ...seen, [tab]: now[tab], [id]: now[id] });
+    setTab(id);
+  };
 
-      {tab === "chat" ? (
-        <ul className="mt-5 flex max-h-[60vh] flex-col-reverse gap-4 overflow-y-auto" aria-live="polite">
-          {chat
-            .filter((line) => line.from <= progress)
-            .reverse()
-            .map((line) => (
-              <li key={line.text} className="flex gap-3">
-                <Seat name={people[line.who].name} seat={people[line.who].seat} size="sm" />
-                <p>
-                  <span className="block text-sm font-semibold">{people[line.who].name}</span>
-                  {line.text}
-                </p>
-              </li>
-            ))}
-        </ul>
-      ) : (
-        <div className="mt-5">
-          {!table ? (
-            <p className="text-muted">There is nothing to see until the table exists.</p>
-          ) : (
-            <>
-              <dl className="space-y-3">
-                <div>
-                  <dt className="text-sm font-semibold text-muted">The rule</dt>
-                  <dd>{table.equalPercent}% equal, {100 - table.equalPercent}% by vote</dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-semibold text-muted">Prize split so far</dt>
-                  <dd>{dollars(table.paid)}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-semibold text-muted">Points anyone gave</dt>
-                  <dd>Hidden. Only encrypted values are stored.</dd>
-                </div>
-                {table.paid > 0n &&
-                  table.handles.map((handle, i) => (
-                    <div key={people[i].name}>
-                      <dt className="text-sm font-semibold text-muted">{people[i].name}&rsquo;s share, as stored</dt>
-                      <dd className="break-all text-sm">{short(handle)} (unreadable)</dd>
-                    </div>
-                  ))}
-              </dl>
-              <h3 className="mt-5 text-sm font-semibold text-muted">Activity</h3>
-              <ol className="mt-2 divide-y divide-line text-sm">
-                {log.map((entry) => (
-                  <li key={entry.hash} className="flex justify-between gap-3 py-2">
-                    <span>{entry.text}</span>
-                    {txUrl(entry.hash) ? (
-                      <a className="shrink-0 underline" href={txUrl(entry.hash)} target="_blank" rel="noreferrer">See proof</a>
-                    ) : (
-                      <span className="shrink-0 text-muted">{short(entry.hash)}</span>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </>
-          )}
+  return (
+    <aside
+      id="team"
+      aria-label="Around the table"
+      className="flex h-[34rem] scroll-mt-4 flex-col self-start overflow-hidden rounded-card bg-white lg:sticky lg:top-4 lg:h-[clamp(30rem,100dvh-11.5rem,46rem)]"
+    >
+      <div className="flex items-center gap-3 px-4 pt-4 pb-3">
+        <div role="tablist" aria-label="Around the table" className="flex flex-1 gap-1 rounded-full bg-blush p-1">
+          {tabs.map(([id, label]) => {
+            const unread = tab === id ? 0 : Math.max(0, now[id] - seen[id]);
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => open(id)}
+                className={cx("flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full px-3 font-display font-bold whitespace-nowrap transition-colors duration-200", tab === id ? "bg-table text-white" : "hover:bg-rose")}
+              >
+                {label}
+                {unread > 0 && <span key={unread} className="pop grid h-5 min-w-5 place-items-center rounded-full bg-cloth px-1.5 font-sans text-sm leading-none font-semibold text-white">{unread}<span className="sr-only"> new</span></span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {tab === "chat" && (
+        <div className="flex items-center gap-2 border-b-2 border-line px-4 pb-3">
+          <p className="flex-1 leading-tight"><strong className="font-display text-lg"># night-owls</strong></p>
+          <span className="flex -space-x-1.5" aria-hidden="true">
+            {people.map((p) => <Seat key={p.name} name={p.name} seat={p.seat} size="sm" className="size-6! text-xs! ring-2 ring-white" />)}
+          </span>
+          <span className="flex items-center gap-1.5 text-sm text-muted"><span className="size-2 rounded-full bg-ok" aria-hidden="true" />3 online</span>
         </div>
       )}
+      {tab === "chat" ? <TeamChat chat={chat} me={me} pick={pick} /> : <PublicView table={table} log={log} converted={converted} />}
     </aside>
+  );
+}
+
+/** On a phone the chat is further down, so the latest line stays in sight above the task. */
+export function ChatPeek({ chat }: { chat: Chat }) {
+  const { messages, typing } = useChatState(chat);
+  const last = messages.findLast((m) => m.kind === "say" && m.text);
+  const who = typing ?? (last?.kind === "say" ? last.who : undefined);
+  if (who === undefined) return null;
+  const person = who === "host" ? undefined : people[who];
+  return (
+    <button
+      type="button"
+      onClick={() => document.getElementById("team")?.scrollIntoView({ block: "start" })}
+      className="mb-5 flex h-12 w-full items-center gap-2.5 rounded-full bg-white py-1 pr-4 pl-2 text-left text-base lg:hidden"
+    >
+      {person ? <Seat name={person.name} seat={person.seat} size="sm" /> : <span className="grid size-8 place-items-center rounded-xl bg-ink font-display text-sm font-extrabold text-rose" aria-hidden="true">O</span>}
+      {typing !== undefined ? <TypingDots className="flex-1 text-table" /> : <span key={last?.id} className="slide-in min-w-0 flex-1 truncate">{last?.kind === "say" && last.text}</span>}
+      <span className="text-sm font-semibold underline">Chat</span>
+    </button>
   );
 }
