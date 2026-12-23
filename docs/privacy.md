@@ -9,6 +9,27 @@ would be visible to the team and to any stranger reading the chain.
 Zero-knowledge proofs alone would not be enough: the contract has to **add up secrets from different people** and
 pay from the result. Nobody, including the team, may hold the plain numbers. That is computation on encrypted data.
 
+## What goes in, what comes out
+
+```mermaid
+flowchart LR
+  subgraph open["Anyone can read"]
+    R["Members and rule"]
+    P["Prize amount"]
+    W["Who has voted"]
+  end
+  subgraph covered["Encrypted on chain"]
+    V["Points each one gave"]
+    S["Total points received"]
+    M["Payout per member"]
+  end
+  V -->|"added while encrypted"| S
+  S --> M
+  P --> M
+  M -->|"signed request"| OWN["Only that member"]
+  M -->|"convert to USDC"| PUB["Public from then on"]
+```
+
 ## Who can see what
 
 | Data | Anyone | The member | Teammates | App server in `/try` |

@@ -2,6 +2,20 @@
 
 Every external piece, what it does here and where to find it in the code.
 
+## At a glance
+
+```mermaid
+flowchart TB
+  APP["SplitTable web app"]
+  APP -->|"viem: read, deploy, send"| BNB["BNB Smart Chain testnet"]
+  APP -->|"@fhevm/sdk: encrypt, decrypt"| ZAMA["Zama relayer"]
+  APP -->|"EIP-1193"| WALLET["Browser wallet"]
+  BNB --> ST["SplitTeam<br/>@fhevm/solidity"]
+  ST -->|"wrap, confidentialTransfer"| CT["Confidential USDC"]
+  CT --- U["Test USDC"]
+  ST -.->|"encrypted computation"| ZAMA
+```
+
 ## Zama: on-chain (`@fhevm/solidity`)
 
 `SplitTeam` inherits `ZamaMultiChainConfig`, which wires it to Zama's contracts on the current chain.

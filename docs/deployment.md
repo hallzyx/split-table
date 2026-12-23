@@ -7,6 +7,18 @@ npm install --prefix contracts
 npm install --prefix web
 ```
 
+```mermaid
+flowchart LR
+  subgraph local["On your computer"]
+    D1["next dev :3000"] --> H["Hardhat node :8545<br/>no real encryption"]
+  end
+  subgraph server["On a server"]
+    U["Visitor"] -->|"HTTPS"| PX["Reverse proxy"] --> C["web container :3000"]
+    C --> B["BSC testnet"]
+    C --> Z["Zama relayer"]
+  end
+```
+
 ## On your computer (no funds needed)
 
 Leave `web/.env` and `web/.env.local` absent, or set `NEXT_PUBLIC_NETWORK=local`.

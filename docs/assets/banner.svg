@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" role="img" aria-label="SplitTable: agree before you win, vote in secret, get paid privately">
+  <defs>
+    <pattern id="gingham" width="32" height="32" patternUnits="userSpaceOnUse">
+      <rect width="32" height="32" fill="#ffc6d0"/>
+      <rect width="16" height="32" fill="#dd2f63" opacity=".45"/>
+      <rect width="32" height="16" fill="#dd2f63" opacity=".45"/>
+    </pattern>
+    <clipPath id="card"><rect width="1280" height="400" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="1280" height="400" fill="#5e1132"/>
+    <rect y="356" width="1280" height="44" fill="url(#gingham)"/>
+    <g transform="translate(72 62) scale(1.15) translate(-11 -5.5)" fill="#ffc6d0">
+      <path d="M30.5 6.5v37a18.5 18.5 0 0 1 0-37Z"/>
+      <path d="M33.5 20.5v37a18.5 18.5 0 0 0 0-37Z"/>
+    </g>
+    <g font-family="Gabarito, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+      <text x="140" y="110" font-size="44" font-weight="800" fill="#fff">SplitTable</text>
+      <text font-size="54" font-weight="800" fill="#fff" letter-spacing="-1">
+        <tspan x="72" y="200">Agree before you win.</tspan>
+        <tspan x="72" y="264" fill="#ffc6d0">Get paid privately.</tspan>
+      </text>
+      <text x="72" y="318" font-size="22" fill="#e9a9b8">A prize-split contract for hackathon teams. Secret votes, hidden payouts.</text>
+
+      <!-- three envelopes, one for each seat: cloth folded over, amount covered -->
+      <g transform="translate(790 70) rotate(-7 80 55)">
+        <rect width="190" height="128" rx="14" fill="url(#gingham)" stroke="#fff" stroke-width="4"/>
+        <path d="M4 8 95 74 186 8" fill="none" stroke="#fff" stroke-width="4"/>
+        <circle cx="176" cy="116" r="30" fill="#ff8b3d" stroke="#5e1132" stroke-width="5"/>
+        <text x="176" y="126" font-size="28" font-weight="800" text-anchor="middle" fill="#3a0a20">M</text>
+      </g>
+      <g transform="translate(1010 108) rotate(6 80 55)">
+        <rect width="190" height="128" rx="14" fill="url(#gingham)" stroke="#fff" stroke-width="4"/>
+        <path d="M4 8 95 74 186 8" fill="none" stroke="#fff" stroke-width="4"/>
+        <circle cx="176" cy="116" r="30" fill="#7db4ff" stroke="#5e1132" stroke-width="5"/>
+        <text x="176" y="126" font-size="28" font-weight="800" text-anchor="middle" fill="#3a0a20">L</text>
+      </g>
+      <g transform="translate(880 206) rotate(-2 80 55)">
+        <rect width="190" height="128" rx="14" fill="url(#gingham)" stroke="#fff" stroke-width="4"/>
+        <path d="M4 8 95 74 186 8" fill="none" stroke="#fff" stroke-width="4"/>
+        <circle cx="176" cy="116" r="30" fill="#4fd19a" stroke="#5e1132" stroke-width="5"/>
+        <text x="176" y="126" font-size="28" font-weight="800" text-anchor="middle" fill="#3a0a20">A</text>
+      </g>
+    </g>
+  </g>
+</svg>
