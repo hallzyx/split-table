@@ -50,7 +50,7 @@ export function PageShell({
     <div className="flex min-h-dvh flex-col">
       <SiteHeader>{headerRight}</SiteHeader>
       <main className={cx("wrap flex-1 pt-4 pb-20", !wide && "max-w-3xl")}>
-        {progress && <div className="mb-10">{progress}</div>}
+        {progress && <div className="mb-7">{progress}</div>}
         {children}
       </main>
     </div>

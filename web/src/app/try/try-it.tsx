@@ -3,9 +3,11 @@
 /** Do it yourself: your wallet takes the first seat; the app plays Leo and Ana. */
 import { useState } from "react";
 import { createWalletClient, custom, type Address, type EIP1193Provider } from "viem";
-import { Action, dollars, ScreenTitle, Technical, type Person } from "@/components/app/parts";
+import { Action, dollars, ScreenTitle, TableTop, Technical, type Person } from "@/components/app/parts";
 import { AgreeScreen, CreateScreen, PaidScreen, ShareScreen, STEPS, VoteScreen, WaitingScreen } from "@/components/app/screens";
-import { api, StepError, useAction } from "@/components/app/use-action";
+import { api, StepError, useAction, type Mark } from "@/components/app/use-action";
+import { agreeWork, connectWork, convertWork, createWork, prizeWork, revealWork, teammatesWork, voteWork } from "@/components/app/working/works";
+import { WorkArea } from "@/components/app/working/working";
 import { ButtonLink } from "@/components/ui/button";
 import { PageShell } from "@/components/ui/page-shell";
 import { Steps } from "@/components/ui/steps";
@@ -52,8 +54,13 @@ export function TryIt() {
   const [saved, setSaved] = useState<Saved>({});
   const [amount, setAmount] = useState<string>();
   const [converted, setConverted] = useState<string>();
-  const action = useAction();
-  const { table, missing, refresh } = useTable(saved.table);
+  const { table, missing, refresh, open } = useTable(saved.table);
+  const moment = !account ? "connect"
+    : !saved.table || missing || !table ? "create"
+    : !table.agreed.every(Boolean) ? "agree"
+    : !table.votingClosed ? (saved.shared || table.voted[0] ? "vote" : "share")
+    : table.paid === 0n ? "prize" : "paid";
+  const action = useAction(moment);
 
   const remember = (next: Saved) => {
     setSaved(next);
@@ -61,13 +68,15 @@ export function TryIt() {
   };
 
   const connect = () =>
-    action.run("Opening your wallet", async () => {
+    action.run(connectWork(people[0]), async (mark) => {
       if (!injected()) {
         throw new StepError("We found no wallet in this browser. Install one such as MetaMask, or watch the live demo instead.");
       }
       const wallet = createWalletClient({ chain, transport: custom(injected()!) });
       const [address] = await wallet.requestAddresses();
+      mark("account");
       await switchToAppNetwork(address);
+      mark("network");
       setSaved(load(address));
       setAmount(undefined);
       setConverted(undefined);
@@ -75,16 +84,19 @@ export function TryIt() {
     });
 
   /** A step the visitor signs themselves. */
-  const mine = async (functionName: "agree" | "vote", args: unknown[] = []) => {
+  const mine = async (mark: Mark, functionName: "agree" | "vote", args: unknown[] = []) => {
     await switchToAppNetwork(account!);
     const hash = await walletFor(account!).writeContract({ address: saved.table!, abi: teamAbi, functionName, args });
+    mark(`${functionName}:sent`, { hash });
     const receipt = await browserClient.waitForTransactionReceipt({ hash });
     if (receipt.status !== "success") throw new StepError("The network rejected that step. Try again.");
+    mark(`${functionName}:done`, { hash });
   };
 
-  const teammates = async (op: "agree" | "vote") => {
-    await api("/api/try", { op, table: saved.table });
+  const teammates = async (mark: Mark, op: "agree" | "vote") => {
+    await api("/api/try", { op, table: saved.table }, mark);
     await refresh();
+    mark("read");
   };
 
   let step = 0;
@@ -96,8 +108,11 @@ export function TryIt() {
         <ScreenTitle title="Take your seat">
           You play one member with your own wallet. Leo and Ana are example teammates that answer on their own.
         </ScreenTitle>
+        <TableTop people={people} done={[false, true, true]} me={0} doneLabel="Seated" waitingLabel="Not yet">
+          <p className="font-display text-xl leading-tight font-bold">One chair is yours</p>
+        </TableTop>
         <Action label="Connect my wallet" onClick={connect} busy={action.busy} error={action.error} />
-        <p className="text-muted">
+        <p className="mt-4 text-muted">
           Connecting only shares your address. No wallet?{" "}
           <a href="/demo" className="font-semibold underline">Watch the live demo</a>.
         </p>
@@ -109,8 +124,10 @@ export function TryIt() {
         people={people}
         action={action}
         onCreate={(equalPercent) =>
-          action.run("Setting your table. This can take a minute", async () => {
-            const { table } = await api<{ table: Address }>("/api/try", { op: "create", visitor: account, equalPercent });
+          action.run(createWork(people, equalPercent), async (mark) => {
+            const { table } = await api<{ table: Address }>("/api/try", { op: "create", visitor: account, equalPercent }, mark);
+            await open(table);
+            mark("read");
             remember({ table });
           })
         }
@@ -128,15 +145,18 @@ export function TryIt() {
           people={people}
           me={0}
           action={action}
-          onAgree={() =>
-            action.run("Confirm in your wallet, then Leo and Ana will answer", async () => {
-              await mine("agree");
+          onAgree={() => {
+            let signed = false; // so trying again after a teammate's hiccup does not ask you to sign twice
+            void action.run(agreeWork(people, 0, table.agreed, table.equalPercent, true), async (mark) => {
+              if (signed) mark("agree:done");
+              else await mine(mark, "agree");
+              signed = true;
               await refresh();
-              await teammates("agree");
-            })
-          }
+              await teammates(mark, "agree");
+            });
+          }}
         />
-        {table.agreed[0] && <Action label="Ask them again" onClick={() => action.run("Asking Leo and Ana", () => teammates("agree"))} busy={action.busy} error={action.error} />}
+        {table.agreed[0] && <Action label="Ask them again" onClick={() => action.run(teammatesWork("agree", people, table.agreed, table.equalPercent), (mark) => teammates(mark, "agree"))} busy={action.busy} error={action.error} />}
       </>
     );
   } else if (!saved.shared && !table.voted[0] && !table.votingClosed) {
@@ -150,14 +170,20 @@ export function TryIt() {
         people={people}
         me={0}
         action={action}
-        onVote={(points) =>
-          action.run("Locking your vote on your device. This can take half a minute", async () => {
-            const { handles, proof } = await encryptPoints(browserClient, points, saved.table!, account);
-            await mine("vote", [handles, proof]);
+        onVote={(points) => {
+          let sent = false;
+          void action.run(voteWork(people, 0, table.voted, points, true), async (mark) => {
+            if (sent) mark("vote:done");
+            else {
+              const { handles, proof } = await encryptPoints(browserClient, points, saved.table!, account);
+              mark("sealed", { sealed: handles[0] });
+              await mine(mark, "vote", [handles, proof]);
+            }
+            sent = true;
             await refresh();
-            await teammates("vote");
-          })
-        }
+            await teammates(mark, "vote");
+          });
+        }}
       />
     );
   } else if (!table.votingClosed) {
@@ -165,7 +191,7 @@ export function TryIt() {
     screen = (
       <>
         <WaitingScreen table={table} people={people} title="Your vote is in">Nobody can see what you chose. Waiting for your teammates.</WaitingScreen>
-        <Action label="Ask them to vote" onClick={() => action.run("Leo and Ana are voting", () => teammates("vote"))} busy={action.busy} error={action.error} />
+        <Action label="Ask them to vote" onClick={() => action.run(teammatesWork("vote", people, table.voted, table.equalPercent), (mark) => teammates(mark, "vote"))} busy={action.busy} error={action.error} />
       </>
     );
   } else if (table.paid === 0n) {
@@ -180,9 +206,10 @@ export function TryIt() {
           busy={action.busy}
           error={action.error}
           onClick={() =>
-            action.run("The prize is landing on your table", async () => {
-              await api("/api/try", { op: "prize", table: saved.table });
+            action.run(prizeWork(people), async (mark) => {
+              await api("/api/try", { op: "prize", table: saved.table }, mark);
               await refresh();
+              mark("read");
             })
           }
         />
@@ -193,28 +220,38 @@ export function TryIt() {
     screen = (
       <>
         <PaidScreen
-          person={people[0]}
+          people={people}
+          me={0}
+          table={table}
           amount={amount}
           converted={converted}
+          inTheOpen={[converted]}
           action={action}
           onConvert={() =>
-            action.run("Confirm in your wallet. Your USDC arrives in a moment", async () => {
+            action.run(convertWork(people[0], dollars(amount!), true), async (mark) => {
               await switchToAppNetwork(account);
               const wallet = walletFor(account);
               const token = (await browserClient.readContract({ address: table.address, abi: teamAbi, functionName: "token" })) as Address;
               const { handles, proof } = await encryptPoints(browserClient, [Number(amount)], token, account);
+              mark("sealed", { sealed: handles[0] });
               const hash = await wallet.writeContract({ address: token, abi: wrapperAbi, functionName: "unwrap", args: [account, account, handles[0], proof] });
               const receipt = await browserClient.waitForTransactionReceipt({ hash });
-              const result = await api<{ amount: string }>("/api/try", { op: "finish", table: table.address, requestId: requestIdFrom(receipt) });
+              mark("unwrap:done", { hash });
+              const result = await api<{ amount: string }>("/api/try", { op: "finish", table: table.address, requestId: requestIdFrom(receipt) }, mark);
               setConverted(result.amount);
             })
           }
           onLift={() =>
-            action.run("Sign in your wallet to read your share. It costs nothing", async () => {
+            action.run(revealWork(people, 0, table.handles[0]), async (mark) => {
               const wallet = walletFor(account);
               const value = await readPrivate(browserClient, table.handles[0], table.address, account, {
-                signTypedData: (data) => wallet.signTypedData({ ...data, account }),
+                signTypedData: async (data) => {
+                  const signature = await wallet.signTypedData({ ...data, account });
+                  mark("signed");
+                  return signature;
+                },
               });
+              mark("opened");
               setAmount(String(value));
             })
           }
@@ -241,7 +278,7 @@ export function TryIt() {
       headerRight={account && <span className="text-sm font-semibold text-muted">Your wallet {short(account)}</span>}
       progress={<Steps steps={STEPS} current={step} />}
     >
-      {screen}
+      <WorkArea action={action}>{screen}</WorkArea>
       {table && <Technical table={table} />}
     </PageShell>
   );
