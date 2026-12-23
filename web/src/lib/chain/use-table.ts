@@ -22,6 +22,20 @@ export function useTable(address: Address | undefined) {
     }
   }, [address]);
 
+  /** Reads a table that was just made, before its address is set. A public node can be a second or two behind. */
+  const open = useCallback(async (fresh: Address) => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        setTable(await readTable(browserClient, fresh));
+        setMissing(false);
+        return;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
+    // Still not there: once the address is set, the regular refresh keeps looking.
+  }, []);
+
   useEffect(() => {
     if (!address) return;
     const first = setTimeout(refresh, 0);
@@ -32,5 +46,5 @@ export function useTable(address: Address | undefined) {
     };
   }, [address, refresh]);
 
-  return { table: table?.address === address ? table : undefined, missing, refresh };
+  return { table: table?.address === address ? table : undefined, missing, refresh, open };
 }

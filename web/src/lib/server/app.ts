@@ -3,6 +3,7 @@
  * and the example teammates. Keys stay on the server.
  */
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   concat, createPublicClient, createWalletClient, getAddress, http, isAddress, keccak256, numberToHex, parseEther, parseGwei, stringToHex,
   type Abi, type Address, type Hex,
@@ -17,6 +18,12 @@ import { requestIdFrom, wrapperAbi } from "../chain/wrapper";
 export const publicClient = createPublicClient({ chain, transport: http() });
 
 export class AppError extends Error {}
+
+/** Tells the waiting page what has really happened so far. Does nothing when nobody is listening. */
+type Report = (step: string, data?: Record<string, string>) => void;
+const NDJSON = "application/x-ndjson";
+const listener = new AsyncLocalStorage<Report>();
+const report: Report = (step, data) => listener.getStore()?.(step, data);
 
 function accounts() {
   if (!isLive) {
@@ -38,8 +45,14 @@ const wallet = (account: Account) => createWalletClient({ account, chain, transp
 
 // One transaction at a time, so visitors sharing these wallets never collide.
 let queue: Promise<unknown> = Promise.resolve();
+let ahead = 0;
 function inTurn<T>(job: () => Promise<T>): Promise<T> {
-  const next = queue.then(job, job);
+  if (ahead++) report("queued");
+  const start = () => {
+    report("turn");
+    return job();
+  };
+  const next = queue.then(start, start).finally(() => ahead--);
   queue = next.catch(() => {});
   return next;
 }
@@ -74,7 +87,9 @@ async function topUp(address: Address) {
 async function send(account: Account, address: Address, abi: Abi, functionName: string, args: unknown[] = []) {
   const { request } = await publicClient.simulateContract({ account, address, abi, functionName, args });
   const hash = await wallet(account).writeContract({ ...request, gasPrice: await gasPrice() } as Parameters<ReturnType<typeof wallet>["writeContract"]>[0]);
+  report(`${functionName}:sent`, { hash });
   await confirm(hash);
+  report(`${functionName}:done`, { hash });
   return hash;
 }
 
@@ -82,7 +97,9 @@ async function deploy(name: keyof typeof contracts, args: unknown[]) {
   const { organizer } = accounts();
   const { abi, bytecode } = contracts[name];
   const hash = await wallet(organizer).deployContract({ abi: abi as Abi, bytecode: bytecode as Hex, args, gasPrice: await gasPrice() });
+  report(`${name}:sent`, { hash });
   const receipt = await confirm(hash);
+  report(`${name}:done`, { hash });
   return { address: getAddress(receipt.contractAddress!), hash };
 }
 
@@ -137,6 +154,7 @@ export async function vote(table: Address, seat: number, points: number[]) {
     throw new AppError("Give a whole number of points to each teammate.");
   }
   const { handles, proof } = await encryptPoints(publicClient, points, table, account.address);
+  report("sealed", { sealed: handles[0] });
   return inTurn(() => send(account, table, teamAbi, "vote", [handles, proof]));
 }
 
@@ -164,9 +182,15 @@ export async function reveal(table: Address, seat: number) {
   const handle = (await publicClient.readContract({
     address: table, abi: teamAbi, functionName: "paidTo", args: [account.address],
   })) as Hex;
-  return readPrivate(publicClient, handle, table, account.address, {
-    signTypedData: (data) => account.signTypedData(data),
+  const amount = await readPrivate(publicClient, handle, table, account.address, {
+    signTypedData: async (data) => {
+      const signature = await account.signTypedData(data);
+      report("signed");
+      return signature;
+    },
   });
+  report("opened");
+  return amount;
 }
 
 const tokenOf = async (table: Address) =>
@@ -176,6 +200,7 @@ const tokenOf = async (table: Address) =>
 export async function finishConvert(table: Address, requestId: Hex) {
   const token = await tokenOf(table);
   const { value, proof } = await readPublic(publicClient, requestId);
+  report("public");
   const hash = await inTurn(() =>
     send(accounts().organizer, token, wrapperAbi, "finalizeUnwrap", [requestId, value, proof]).catch(async (error) => {
       const done = await finishedBy(token, requestId);
@@ -207,6 +232,7 @@ export async function convert(table: Address, seat: number) {
   const token = await tokenOf(table);
   const amount = await reveal(table, seat);
   const { handles, proof } = await encryptPoints(publicClient, [Number(amount)], token, account.address);
+  report("sealed", { sealed: handles[0] });
   const hash = await inTurn(() =>
     send(account, token, wrapperAbi, "unwrap", [account.address, account.address, handles[0], proof]),
   );
@@ -218,13 +244,44 @@ export function fundVisitor(address: Address) {
   return inTurn(() => topUp(address));
 }
 
-/** Wraps a route handler: JSON in, JSON out, readable errors. */
+/**
+ * Wraps a route handler: JSON in, JSON out, readable errors. A page that asks for NDJSON gets the same answer as the
+ * last line, after one line for each thing that really happened on the way.
+ */
 export async function handle(request: Request, run: (body: Record<string, unknown>) => Promise<unknown>) {
-  try {
-    return Response.json(await run(await request.json()));
-  } catch (error) {
-    console.error(error);
-    const message = error instanceof AppError ? error.message : "That step did not go through. Try again.";
-    return Response.json({ error: message }, { status: 400 });
+  const answer = async () => {
+    try {
+      return { result: await run(await request.json()) };
+    } catch (error) {
+      console.error(error);
+      return { error: error instanceof AppError ? error.message : "That step did not go through. Try again." };
+    }
+  };
+
+  if (!request.headers.get("accept")?.includes(NDJSON)) {
+    const { result, error } = await answer();
+    return error ? Response.json({ error }, { status: 400 }) : Response.json(result);
   }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    start(controller) {
+      const write = (line: unknown) => {
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
+        } catch {
+          // The visitor closed the page. The step still finishes.
+        }
+      };
+      void listener.run((step, data) => write({ step, data }), async () => {
+        write({ step: "received" });
+        write(await answer());
+        try {
+          controller.close();
+        } catch {}
+      });
+    },
+  });
+  // no-transform: a compressing proxy would hold the lines back until the end.
+  return new Response(stream, { headers: { "content-type": NDJSON, "cache-control": "no-store, no-transform" } });
 }
