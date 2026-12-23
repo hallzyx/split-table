@@ -38,5 +38,8 @@ export async function readTable(client: PublicClient, address: Address): Promise
     Promise.all(members.map((m) => read<Hex>("paidTo", [m]))),
     client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [address] }),
   ]);
-  return { address, members, equalPercent: Number(equalPercent), cap: Number(cap), agreed, voted, votingClosed, waiting, paid, handles };
+  // The reads can be answered from different blocks. The last vote closes the voting, so never report everyone as
+  // having voted while it is still open: the screens would look for whose turn it is and find nobody.
+  const closed = votingClosed || voted.every(Boolean);
+  return { address, members, equalPercent: Number(equalPercent), cap: Number(cap), agreed, voted, votingClosed: closed, waiting, paid, handles };
 }
