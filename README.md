@@ -1,15 +1,64 @@
 # SplitTable
 
-Hackathon teams agree how to split the prize before they win it. The prize goes to the team's own contract,
-members vote in secret on who did what, and each one receives a private amount. Built on BNB Chain with Zama.
+**Agree on the split before you win. Vote in secret. Get paid privately.**
 
-- `contracts/` the team contract (`SplitTeam.sol`) and its tests
-- `web/` the landing page, the live demo (`/demo`) and do it yourself (`/try`). Brand rules in `web/BRAND.md`
+Hackathon teammates are often strangers, and the prize usually lands in one person's wallet. SplitTable gives each
+team its own contract: that address goes in the submission form, the prize lands there, and it is split by a rule
+everyone accepted beforehand. No one holds the money, and no one sees anyone else's vote or payout.
 
-## Run it on your computer (no funds, no wallet needed for the demo)
+Built on BNB Smart Chain with [Zama](https://www.zama.org)'s confidential computing, for the BNB Privacy Hackathon.
+
+**Live demo:** https://split-table.arroz.dev (test network, no real money)
+
+## How it works
+
+1. **Set the table.** Choose how much is split equally: 30, 50 or 70%.
+2. **Everyone agrees.** The rule is locked before anyone knows the result.
+3. **Vote in secret.** Each member hands out 60 points to the others, encrypted.
+4. **Get paid.** The contract splits the prize without ever revealing the points. Each member reads only their own
+   amount.
+
+```mermaid
+flowchart LR
+  O["Organizer"] -- "prize, public" --> T["Team contract"]
+  V["Members"] -- "votes, encrypted" --> T
+  T -- "share, hidden amount" --> A["Member A"]
+  T -- "share, hidden amount" --> B["Member B"]
+  T -- "share, hidden amount" --> C["Member C"]
+```
+
+## What stays private
+
+| Public | Private |
+| --- | --- |
+| Members, the rule, who has voted | The points anyone gave |
+| The prize that arrived | What each member receives |
+| An amount once converted to USDC | |
+
+Privacy has limits, especially in a team of three. They are spelled out in
+[docs/privacy.md](./docs/privacy.md#limits).
+
+## Documentation
+
+| Document | What is inside |
+| --- | --- |
+| [Architecture](./docs/architecture.md) | system map, code map, server design, progress streaming |
+| [Flows](./docs/flows.md) | every step, with sequence diagrams |
+| [Integrations](./docs/integrations.md) | Zama, the confidential token, BNB Chain, wallets |
+| [Confidentiality design](./docs/privacy.md) | why encryption is needed, who sees what, limits |
+| [Contract](./docs/contract.md) | functions, rules and the math |
+| [Running and deploying](./docs/deployment.md) | local, testnet, Docker, troubleshooting |
+| [Brand](./web/BRAND.md) | visual system and writing rules |
+
+## Quick start
+
+No funds or wallet needed for the demo.
 
 ```powershell
 npm install --prefix contracts
+```
+
+```powershell
 npm install --prefix web
 ```
 
@@ -25,48 +74,17 @@ In another, the app at http://localhost:3000:
 npm run dev --prefix web
 ```
 
-Tests: `npm test --prefix contracts`. After changing a contract: `npm run compile --prefix contracts`.
+Tests: `npm test --prefix contracts`.
 
-## Run it on BNB testnet
+## Repository
 
-```powershell
-npm run setup:testnet --prefix contracts
+```
+contracts/   SplitTeam.sol, tests, scripts
+web/         Next.js app: landing, live demo (/demo), do it yourself (/try)
+docs/        this documentation
 ```
 
-This writes a new test key to `web/.env.local` and prints its address. Send test BNB there (about 0.1 is plenty),
-then start the app again. The app pays gas for the example members and for visitors from that wallet, and uses
-Zama's mock USDC and its confidential wrapper.
+## Status
 
-## What stays private
-
-| Public | Private |
-| --- | --- |
-| Members, the rule, who has voted | The points anyone gave |
-| The prize that arrived | What each member receives |
-| An amount once converted to USDC | |
-
-Limits worth knowing: with three members, if every payout became public the votes could be worked out. The app
-server holds the keys of the example accounts, so it can read their data, and the demo says so.
-
-## Contract rules
-
-- 30, 50 or 70% is split equally, the rest by points. Each member hands out 60 points; one teammate can get at most 1.5 times an even share.
-- A ballot that breaks the rules counts as even. So does a missing one after the 24 hour deadline.
-- Two members split equally. There is no owner and no withdraw function.
-
-## Not built yet
-
-"Cash out to my currency" is a concept preview: no provider exists, the rates are examples and nothing is sent.
-
-## Deploy with Docker
-
-`docker-compose.yml` builds the web app and exposes port 3000 to the reverse proxy, with no host port. Set
-`APP_PRIVATE_KEY` (a funded BNB testnet key) in the server's environment or in a `.env` file next to the compose
-file, then:
-
-```bash
-docker compose up -d --build
-```
-
-Point your proxy's domain at the `web` service, port 3000. Serve it over HTTPS and keep a single replica: the
-transaction queue and the hourly limit live in memory.
+A hackathon prototype on a test network. It has not been audited. "Cash out to my currency" is a concept preview:
+no provider exists, the rates are examples and nothing is sent.
